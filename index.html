@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>넘버블럭스 순서대로 보기</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#dff1fb">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="넘버블럭스">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Jua&family=Gowun+Dodum&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 아이용은 크고 단순하게, 부모 설정은 차분하게
+   IDEA: 블록을 하나씩 쌓아 올리는 숫자 블록 장난감
+   PICTURE: 에피소드 카드 = 색깔 블록, 다음 볼 차례가 가장 크게 빛남
+   COLOUR/TYPE: 하늘색 바탕 + 블록 원색(빨강·주황·노랑·초록), Jua + Gowun Dodum
+   LAYOUT: 시리즈 탭 → 카드 그리드 → 전체화면 플레이어 */
+:root{color-scheme:light dark;--bg:light-dark(#dff1fb,#10222d);--ink:light-dark(#14303f,#eaf6fc);--card:light-dark(#ffffff,#1b3442);--mute:light-dark(#5a7584,#9db8c6);--line:light-dark(#c4dfec,#2b4a5a);--acc:#ff4b3e}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Gowun Dodum",system-ui,sans-serif;overflow-x:clip}
+h1,h2,.jua{font-family:Jua,"Gowun Dodum",sans-serif;font-weight:400}
+button,input,textarea,select{font:inherit;color:inherit}
+button{cursor:pointer;min-height:44px;border-radius:14px;border:0;padding:0 16px}
+button:focus-visible,a:focus-visible,textarea:focus-visible,input:focus-visible{outline:3px solid #ffb400;outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{display:flex;align-items:center;gap:8px;padding:12px max(3vw,10px) 2px;flex-wrap:wrap}
+.top h1{margin:0;font-size:clamp(20px,4.5vw,36px);line-height:1.05;flex:1}
+.stack1{display:inline-flex;gap:3px;vertical-align:-4px;margin-right:10px}
+.stack1 i{width:11px;height:11px;border-radius:3px;display:block}
+.pbtn{background:var(--card);border:2px solid var(--line);font-size:13px;min-height:34px;padding:0 12px;border-radius:10px}
+.left{background:#ffcc00;color:#2b1d00;border-radius:99px;padding:4px 12px;font-size:16px;white-space:nowrap}
+.tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:8px max(3vw,10px)}
+.tabs button{font-family:Jua,sans-serif;font-size:15px;background:var(--card);border:2px solid var(--line);min-height:36px;border-radius:10px;padding:0 6px;white-space:nowrap}
+.tabs button.none{opacity:.45}
+.tabs button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+</style>
+<header class="top">
+  <h1><span class="stack1"><i style="background:#ff3b30"></i><i style="background:#ff9500"></i><i style="background:#ffcc00"></i><i style="background:#34c759"></i></span>넘버블럭스</h1>
+  <span class="left jua" id="leftBadge" hidden></span>
+  <button class="pbtn" id="parentBtn">부모 설정</button>
+</header>
+<nav class="tabs" id="tabs" aria-label="시리즈"></nav>
+
+<style>
+.wrap{padding:4px max(3vw,10px) 32px}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.ep{position:relative;text-align:left;background:var(--card);border-radius:12px;padding:0;overflow:hidden;border:3px solid transparent;box-shadow:0 3px 0 var(--line);display:flex;flex-direction:column;transition:transform .15s;min-height:0}
+.ep:active{transform:translateY(3px);box-shadow:0 2px 0 var(--line)}
+.ep .th{aspect-ratio:16/9;background:var(--c);display:grid;place-items:center;font-family:Jua,sans-serif;font-size:28px;color:#fff;text-shadow:0 2px 0 rgba(0,0,0,.18)}
+.ep .th img{width:100%;height:100%;object-fit:cover;display:block}
+.ep .tx{padding:5px 7px 7px}
+.ep .no{font-family:Jua,sans-serif;font-size:13px;color:var(--mute);line-height:1.2}
+.ep .nm{font-family:Jua,sans-serif;font-size:14px;line-height:1.15;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.ep.done .th{filter:saturate(.35) brightness(.9)}
+.ep .chk{position:absolute;top:4px;right:4px;width:24px;height:24px;border-radius:50%;background:#34c759;color:#fff;display:grid;place-items:center;font-size:15px;box-shadow:0 1px 4px rgba(0,0,0,.25)}
+.ep.next{border-color:#ffb400;box-shadow:0 3px 0 #e09a00}
+.ep.next::after{content:"다음!";position:absolute;top:4px;left:4px;background:#ffb400;color:#2b1d00;font-family:Jua,sans-serif;font-size:13px;padding:2px 8px;border-radius:99px;animation:bob 1.4s ease-in-out infinite}
+@keyframes bob{50%{transform:translateY(-4px)}}
+.empty{background:var(--card);border-radius:20px;padding:28px;text-align:center;color:var(--mute);border:2px dashed var(--line)}
+.empty b{display:block;font-family:Jua,sans-serif;font-size:24px;color:var(--ink);margin-bottom:6px;font-weight:400}
+</style>
+<main class="wrap"><div class="grid" id="grid"></div></main>
+
+<style>
+.player{position:fixed;inset:0;background:#000;z-index:50;display:none;flex-direction:column}
+.player.on{display:flex}
+.pbar{display:flex;align-items:center;gap:8px;padding:3px 8px;background:#111;color:#fff}
+.pbar .t{flex:1;font-family:Jua,sans-serif;font-size:13px;opacity:.8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pbar button{background:#ff3b30;color:#fff;font-family:Jua,sans-serif;font-size:14px;min-height:30px;border-radius:9px;padding:0 12px}
+.pframe{flex:1;position:relative}
+.pframe>div,.pframe iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.perr{position:absolute;inset:0;display:none;place-items:center;color:#fff;text-align:center;padding:24px}
+.perr a{color:#ffcc00}
+</style>
+<style>
+.gate{position:fixed;inset:0;z-index:40;background:var(--bg);display:none;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center;gap:18px}
+.gate.on{display:flex}
+.gate h2{margin:0;font-size:clamp(32px,6vw,52px);line-height:1.1}
+.gate p{margin:0;color:var(--mute);font-size:18px}
+.nums{display:flex;flex-wrap:wrap;gap:14px;justify-content:center;max-width:640px}
+.nums button{font-family:Jua,sans-serif;font-size:34px;min-width:110px;min-height:110px;border-radius:24px;color:#fff;box-shadow:0 6px 0 rgba(0,0,0,.18)}
+.nums button:active{transform:translateY(4px);box-shadow:0 2px 0 rgba(0,0,0,.18)}
+.nums button small{display:block;font-size:16px;opacity:.9}
+.bye{font-size:90px;line-height:1}
+</style>
+<section class="gate" id="gate" aria-label="볼 편수 고르기">
+  <h2>오늘은 몇 편 볼까요?</h2>
+  <p>고른 만큼 보면 끝나요</p>
+  <div class="nums" id="nums">
+    <button data-n="1" style="background:#ff3b30">1<small>편</small></button>
+    <button data-n="2" style="background:#ff9500">2<small>편</small></button>
+    <button data-n="3" style="background:#e0b000">3<small>편</small></button>
+    <button data-n="5" style="background:#34c759">5<small>편</small></button>
+    <button data-n="0" style="background:#5b6cff">∞<small>제한 없음</small></button>
+  </div>
+</section>
+<section class="gate" id="done" aria-label="오늘은 끝">
+  <div class="bye" aria-hidden="true">🌙</div>
+  <h2>오늘은 여기까지!</h2>
+  <p>내일 또 만나요</p>
+  <button class="pbtn" id="doneParent" style="margin-top:20px">부모: 다시 정하기</button>
+</section>
+
+<section class="player" id="player" aria-label="재생 화면">
+  <div class="pbar"><span class="t" id="pTitle"></span><button id="pClose">목록으로</button></div>
+  <div class="pframe"><div id="yt"></div><div class="perr" id="pErr"></div></div>
+</section>
+
+<style>
+.dlg{position:fixed;inset:0;background:rgba(5,20,28,.55);z-index:70;display:none;align-items:flex-start;justify-content:center;padding:4vh 12px;overflow-y:auto}
+.dlg.on{display:flex}
+.box{background:var(--card);border-radius:20px;width:min(760px,100%);padding:clamp(18px,3vw,28px);box-shadow:0 20px 50px rgba(0,0,0,.3)}
+.box h2{margin:0 0 6px;font-size:30px;line-height:1.1}
+.box h3{font-family:Jua,sans-serif;font-weight:400;font-size:20px;margin:22px 0 6px}
+.hint{color:var(--mute);font-size:14px;margin:0 0 8px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.pri{background:var(--ink);color:var(--bg)}
+.sec{background:transparent;border:2px solid var(--line)}
+.lock input{width:120px;font-size:24px;text-align:center;border:2px solid var(--line);border-radius:12px;min-height:52px;background:var(--bg)}
+.q{font-family:Jua,sans-serif;font-size:34px}
+.elist{display:grid;gap:6px;max-height:46vh;overflow-y:auto;border:2px solid var(--line);border-radius:14px;padding:8px}
+.erow{display:grid;grid-template-columns:2.4em minmax(0,1fr) minmax(0,1.3fr) auto auto;gap:8px;align-items:center}
+.wt{display:flex;gap:4px;align-items:center;font-size:14px;white-space:nowrap;min-height:44px}.wt input{width:20px;height:20px}
+.erow .n{font-family:Jua,sans-serif;color:var(--mute);text-align:right}
+.erow input{border:2px solid var(--line);border-radius:10px;min-height:44px;padding:0 10px;font-size:16px;background:var(--bg);width:100%}
+.erow input.ok{border-color:#34c759}
+.erow a{font-size:14px;white-space:nowrap;color:var(--ink)}
+textarea{width:100%;min-height:120px;border:2px solid var(--line);border-radius:12px;padding:10px;font-size:16px;background:var(--bg)}
+label.sw{display:flex;gap:10px;align-items:center;min-height:44px}
+label.sw input{width:24px;height:24px}
+.msg{font-size:14px;color:#1f8a3c;min-height:1.4em}
+@media(min-width:900px){.grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.ep .nm{font-size:17px}.tabs{grid-template-columns:repeat(9,minmax(0,1fr))}}
+@media(max-width:600px){.erow{grid-template-columns:2em minmax(0,1fr)}.erow input,.erow a,.erow .wt{grid-column:2}}
+</style>
+<div class="dlg" id="lockDlg" role="dialog" aria-modal="true" aria-label="부모 확인">
+  <div class="box lock">
+    <h2>부모 확인</h2>
+    <p class="hint">아래 문제의 답을 입력하세요.</p>
+    <div class="row"><span class="q" id="lockQ"></span><input id="lockA" inputmode="numeric" autocomplete="off"></div>
+    <div class="row" style="margin-top:14px"><button class="pri" id="lockOk">확인</button><button class="sec" id="lockNo">취소</button></div>
+    <p class="msg" id="lockMsg" style="color:#d33"></p>
+  </div>
+</div>
+
+<div class="dlg" id="setDlg" role="dialog" aria-modal="true" aria-label="부모 설정">
+  <div class="box">
+    <div class="row" style="justify-content:space-between"><h2>부모 설정</h2><button class="pri" id="setClose">완료</button></div>
+
+    <h3>재생 방식</h3>
+    <label class="sw"><input type="radio" name="mode" value="kids" id="mKids"> 유튜브 키즈 앱으로 열기 (다 보고 뒤로가기 → 목록)</label>
+    <p class="hint" style="margin-left:34px">키즈 앱 설정에서 자동재생을 꺼두세요. ‘승인된 콘텐츠만’ 모드라면 목록의 영상을 키즈 앱에서도 승인해야 재생됩니다.</p>
+    <label class="sw"><input type="radio" name="mode" value="embed" id="mEmbed"> 이 페이지 안에서 재생 (끝나면 자동으로 목록)</label>
+    <label class="sw" id="autoWrap" style="margin-left:34px"><input type="checkbox" id="autoNext"> 페이지 안 재생일 때 다음 화 이어서 재생</label>
+
+    <h3>볼 편수 제한</h3>
+    <label class="sw"><input type="checkbox" id="limitOn"> 앱을 켤 때 “몇 편 볼까요?” 묻기</label>
+    <label class="sw"><input type="checkbox" id="limitLock"> 편수를 고를 때 부모 확인(곱셈 문제) 거치기</label>
+    <div class="row"><button class="sec" id="limitReset">지금 편수 다시 정하기</button></div>
+
+    <h3>에피소드 링크 넣기</h3>
+    <p class="hint">각 화에 유튜브 링크를 붙여넣으세요. ‘봤음’으로 시청 표시를 직접 고칠 수도 있습니다. ‘찾기’를 누르면 그 화의 유튜브 검색이 열립니다. 링크가 있는 화만 아이 화면에 나옵니다.</p>
+    <div class="row" style="margin-bottom:8px"><select id="setSeries" style="min-height:44px;border:2px solid var(--line);border-radius:10px;padding:0 10px;background:var(--bg)"></select></div>
+    <div class="elist" id="elist"></div>
+
+    <h3>링크 한꺼번에 넣기</h3>
+    <p class="hint">위에서 고른 시리즈의 1화부터 한 줄에 하나씩 차례대로 들어갑니다. 건너뛸 화는 그 줄에 - 만 적으세요.</p>
+    <textarea id="bulk" placeholder="https://www.youtube.com/watch?v=...&#10;https://youtu.be/...&#10;-"></textarea>
+    <div class="row" style="margin-top:8px"><button class="sec" id="bulkGo">이 시리즈에 넣기</button></div>
+
+    <h3>시청 기록</h3>
+    <div class="row"><button class="sec" id="resetSeries">이 시리즈 기록 지우기</button><button class="sec" id="resetAll">전체 기록 지우기</button></div>
+
+    <h3>백업 / 옮기기</h3>
+    <p class="hint">다른 기기로 옮길 때: 여기 내용을 복사해서 다른 기기의 같은 칸에 붙여넣고 ‘불러오기’를 누르세요.</p>
+    <textarea id="backup"></textarea>
+    <div class="row" style="margin-top:8px"><button class="sec" id="bkMake">현재 설정 꺼내기</button><button class="sec" id="bkCopy">복사</button><button class="sec" id="bkLoad">불러오기</button></div>
+    <p class="msg" id="setMsg"></p>
+  </div>
+</div>
+
+<script>
+{
+const SERIES={
+1:["One","Another One","Two","Three","One, Two, Three!","Four","Five","Three Little Pigs","Off We Go!","How To Count","Stampolines","The Whole of Me","The Terrible Twos","Holes","Hide & Seek"],
+2:["Six","Seven","Eight","Nine","Ten","Just Add One","Blast Off","Counting Sheep","Double Trouble","The Three Threes","Odds and Evens","Fluffies","The Two Tree","Numberblock Castle","Ten Green Bottles"],
+3:["Once Upon a Time","Blockzilla","The Numberblocks Express","Fruit Salad","Zero","Now We Are Six to Ten","Numberblobs","Building Blocks","Peekaboo!","Hiccups","What's the Difference?","Numberblock Rally","Five and Friends","Octoblock to the Rescue!","Ten Again","Flatland","Pattern Palace","Legend of The Big Tum","Mirror, Mirror","The Wrong Number","Eleven","Twelve","The Way of the Rectangle","Ride the Rays","Block Star","Thirteen","Fourteen","Fifteen","Tween Scenes","Step Squads"],
+4:["Fifteen's Minute of Fame","On Your Head","Ten's Place","Balancing Bridge","Sixteen","Square Club","Seventeen","Eighteen","Loop the Loop","Nineteen","Twenty","Tall Stories","Flights of Fancy","I Can Count to Twenty","The Heist","Sign of the Times","Fun Times Fair","The Lair of Shares","Terrible Twosday","Divide and Drive","Twenty One and On","Thirty's Big Top","We're Going on a Square Hunt","Land of the Giants","Fifty","One Hundred","More to Explore","The Big One","One Thousand and One","Sixty's High Score"],
+5:["Your Turn","Now You See Us","Ten's Top Ten","What's My Number?","Fun Times One Times Table","The Many Friends of Twenty","Ten Vaulting","Twoland","Two Times Shoe Shop","Odd Side Story","How Rectangly!","Rectangle Racers","The Team Factor","Hidden Talents","Making Patterns","Now in 3D","Club Picnic","Circus of Threes","Too Many Threes","Figure It Out","Snow Day Doubles","Steps Versus Squares","Puzzle Square","Four on the Floor","Sky High Fives","One Giant Step Squad","Square on the Moon","Heroes with Zeroes","What If?","100 Ways to Leave the Planet"],
+6:["Painting by Numbers","Leap Blob","Ice and Dice","Go Go Domino","Ten in the Bed","Shape Party","Can We Have Our Ball Back?","Cuboid Castle","On My Way to Numberblock Fair","Octoblock and the Path of Justice","Five's Handy Shop","As Tall as the Sun","Feeding Time","Rockets and Rekenreks","The Pattern of Patterns"],
+7:["Grid Unlocked","Friendly Fours' Beach Day","All-Star Line-Up","Rescue Racers","The Rolling Sixes","Remix the Sixes","Grid Games Galore","The Rainbow Makers","Sail the Seven Seas","We Need Another Hero","Super Eights Assemble","Seventy-Two's Super Surprise","The Magical Nines","Nine's Time to Shine","Space Division"],
+8:["The Third Button","The Great Bug Race","The Big Picture","Space Repair","Capacity for Magic","How Many Smoothies?","Odd Block Club","Five Makes a Wish","Number Rescue, Go!","The Best House Band in Numberland","Double Duets","Double Doors, Double Locked","The All-Knowing Nine","Subtraction Somersaults","Tenpin Tournament","Five's Super Sorter","Back in the Box!","Five's Fruit Festival","I'll Vote for That!","The Pyramid of Puzzles","One's Fix-it Shop","Happy Campers","The Mystery of Fraction Island","Fractions Are a Piece of Cake","Octonaughty and the Fractionator","You're Five Ones and I'm Five Tens","The Forest of Tens","All the Numbers I Can Be","The Rings of Unity","The Space Signal"],
+9:["The Rise of Infinaughty 1: The Day the Blocks Turned Pink","The Rise of Infinaughty 2: An Even Split","The Rise of Infinaughty 3: Trying Times","The Rise of Infinaughty 4: The Rectangular Wreck","The Rise of Infinaughty 5: Everybody Counts"]
+};
+const COLORS=["#ff3b30","#ff9500","#ffcc00","#34c759","#00b5d8","#5b6cff","#a64dff","#ff5fa2","#8e8e93","#ff3b30"];
+const KEY="nb-order-v1";
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const DEFAULT_LINKS={"1-2":"bz2oWyDjgbc","1-1":"jVeYnCehEFE","1-3":"aJzaNIpbUZo","1-4":"6-duQqX5ECs","1-5":"IqkSbJqplpg","1-6":"Wafr8h4EsXg","1-7":"-U1wQ0gu0Es","1-8":"yKAttOvgWJc","1-9":"37E3wokWzlU","1-10":"Ap5kgJ-bpEQ","1-11":"M2u_jRHYUh0","1-12":"fJ6k7vkV99o","1-13":"Vyx-oZpnPhY","1-14":"Kv_j6gpD5Jo","1-15":"q4RTnmfOSNI","2-1":"X5Q18PkuLtM","2-2":"NVJ7uXC1tYU","2-3":"4DBmy4sOFis","2-4":"5hGh6rqH4U4","2-5":"ZNNUo-uQYwQ","2-6":"S7CYJ9US2fk","2-7":"O7VKyV43SBE","2-8":"BO_pxx340iU","2-9":"CD4oKyOuINc","2-10":"QR1_9b4H_Y0","2-11":"UdmHrpyZfQc","2-12":"3pbyveE9C-4","2-13":"SkuHXMiJwFw","2-14":"cxGC0G273KI","2-15":"ynTb9shdZLY","3-1":"xnHUf9zqU_U","3-2":"Ii3E4zLEAuU","3-3":"9UxTopiIUvM","3-4":"NtQplzWz-uQ","3-5":"LtmpIjNnqsI","3-6":"uAuf7o4AkeA","3-7":"fng05gvXr9c","3-8":"iFvpDuT6d9I","3-9":"AAvZQsppeLE","3-10":"yk4NteouHdI","3-11":"s62mQ0oh9Lc","3-12":"rB9Xs0DR864","3-13":"gUnU4hUqeR0","3-14":"FRGaDEmb4tI","3-15":"xd4KfYY_fCs","3-16":"YA9sJ1RIdu0","3-17":"Ev0TbEfkMCU","3-18":"07TDOl3Won8","3-19":"D-w6zSAAlkk","3-20":"V13dlKqRL1E","3-21":"TozH7t_cymc","3-22":"TnCmfAdbWv8","3-23":"PcCXuqmvfWM","3-24":"XnMPuxDtrbE","3-25":"myDRecuhRgk","3-26":"oaKd5Q9HLIQ","3-27":"2lrGQZlhWQ8","3-28":"mkm2CYsmKLA","3-29":"D-s8jUTJEQM","3-30":"Y4Fx3z5fAWY","4-1":"htIDl0UVTyI","4-2":"9VzObS9dKO4","4-3":"pjdfEsqbPi0","4-4":"Zk7Z7jCWun8","4-5":"01ATSHhxwCc","4-6":"uIxIj_HTWKQ","4-7":"sCp3G8mfc5k","4-8":"pcjFevMr3ls","4-9":"cNbQohS_Rek","4-10":"uve3OfKdUrk","4-11":"UCg3H-2nWAw","4-12":"X3hp_qHntKU","4-13":"PKdQ-lXP1t4","4-14":"RGpQcce_fMg","4-15":"RrPFbVGmZVc","4-16":"THXnPIh0BO0","4-17":"QwS03fGnC9w","4-18":"xC278dXKJzU","4-19":"ffsavp8dCzg","4-20":"P_ud9J7otBQ","4-21":"4oNk81e-C6k","4-22":"SSDmEwK9ZOI","4-23":"SvHpxVvFffI","4-24":"0PqBotiDjG8","4-25":"UjdzGWkK9pI","4-26":"eHFsbZU2xlg","4-27":"geJRaOulcqU","4-28":"5fbwPTt_f4g","4-29":"GQ6B7hwlJio","4-30":"unPI3HruIWE","5-1":"hnMkf3ZtFfU","5-2":"OWgRsFw0iU0","5-3":"gVdjzgkBrXg","5-4":"rM7u9b_nPX0","5-5":"0wrG2g2RnLQ","5-6":"V9ZNvN7PedY","5-7":"ZORpBQ5CSTo","5-8":"AXU_r2WM59Q","5-9":"MYVeEh4ncuE","5-10":"Bcu8k_8LTxY","5-11":"WYDFwDlopOY","5-12":"NjlYk5262IA","5-13":"b8qe06QXi1Q","5-14":"3XsXG6ynq00","5-15":"r7emwN5bszA","5-16":"lfAd7eFFbsI","5-17":"-KFdq63cVVo","5-18":"O7ksWrvSn5k","5-19":"YMkghWylWkY","5-20":"CqNt4_hnLmg","5-21":"BdS2nD95PbM","5-22":"Z-0G5xP_aR4","5-23":"pgDEUlQ4J2Q","5-24":"L8pXlMXbLBo","5-25":"jEC-xeM4gio","5-26":"ZoSlJaVaeDI","5-27":"DFXx5nVIz_w","5-28":"mtcTEOWcPTA","5-29":"jrw0JCYLC_Q","5-30":"qZwzZiX8K4s","6-1":"9I2T8zdB4ck","6-2":"LQO6Ny2Zs04","6-3":"37tDml65-z4","6-4":"9euAtGF0XWw","6-5":"Y5YezRbCD0Y","6-6":"__OFFA-wRdY","6-7":"9XRtKt9HjZ0","6-8":"oBJbE4X8Xpo","6-9":"khhg05bpjSM","6-10":"0CObWcFLfwM","6-11":"wdhiMjPFmco","6-12":"5q3Hohwm_gM","6-13":"Rhmsd0DDNo0","6-14":"YRvF1HYyuyo","6-15":"v5U0XJdVw_4","7-1":"5ghkoxROcso","7-2":"CV_JB1_rq-4","7-3":"z7YqQW1vDms","7-4":"jxpcw90-2_E","7-5":"DDYPb77d054","7-6":"MT_byjHRC78","7-7":"cG3yPK6adlY","7-8":"rinSXmlgESM","7-9":"mkyI5Aww1GQ","7-10":"mU_EDUgkCZ4","7-11":"kC5C1mx7pto","7-12":"UddOiJkh_Ao","7-13":"H0paRYi-Ek4","7-14":"qbjaIN2xrx4","7-15":"S5zjj8FWW04","8-1":"VrTfmsIq_Rk","8-2":"atGvlUlnvcU","8-3":"fTZt5yHk630","8-4":"sgEUnHCuIZ4","8-5":"E_zTmPPEzQk","8-6":"HGM2aJANpu0","8-7":"X0N8cRagHPk","8-8":"O9mifcDmWJE","8-9":"I_TUzEK3ZOU","8-10":"LuHamTVKMFM","8-11":"F4LK3CEV-_0","8-12":"M3Ig3c0PGFc","8-13":"csi2iPXqphE","8-14":"LFY7CK0V8ak","8-15":"ZY5_H8iuNog","8-16":"88Tgsaw7wfE","8-17":"wTOgdSCKQwQ","8-18":"G6Uw2ucr464","8-19":"Y_J4vAGH2XQ","8-20":"cXclqZG393E","8-21":"OEImTjGGheE","8-22":"HZvPSQmZkPg","8-23":"UY_ao-mrSRw","8-24":"wsnJtCloGf0","8-25":"JC-YYFXol1k","8-26":"EiAh3b83ZSc","8-27":"M4MakEFlZ6k","8-28":"Qfl8M9H6wZ4","8-29":"UglDhUBsj0k","8-30":"q16nsP6Joq4"};
+let st={links:Object.assign({},DEFAULT_LINKS),watched:{},autoNext:false,series:1,mode:window.NBApp?"kids":"embed",pending:null,limitOn:true,limitLock:true,sess:null};
+try{const s=JSON.parse(localStorage.getItem(KEY)||"null");if(s){st=Object.assign(st,s);st.links=Object.assign({},DEFAULT_LINKS,s.links||{})}}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}};
+
+function vid(s){
+  s=(s||"").trim();if(!s)return "";
+  if(/^[\w-]{11}$/.test(s))return s;
+  const m=s.match(/(?:[?&]v=|video_ids=|youtu\.be\/|shorts\/|embed\/|live\/)([\w-]{11})/);
+  if(m)return m[1];
+  const b=s.match(/[?&]sbp=([\w-]+)/);
+  if(b){try{const t=atob(b[1].replace(/-/g,"+").replace(/_/g,"/").padEnd(Math.ceil(b[1].length/4)*4,"="));const i=t.indexOf("\x0b");if(i>=0){const id=t.substr(i+1,11);if(/^[\w-]{11}$/.test(id))return id}}catch(e){}}
+  return null;
+}
+function dupMsg(){
+  const seen={},d=[];
+  for(const k in st.links){const v=st.links[k];if(seen[v])d.push(k.replace("-","시리즈 ")+"화");else seen[v]=k}
+  return d.length?` · 같은 영상이 중복된 화 ${d.length}개 (${d.slice(0,4).join(", ").replace(/시리즈 /g,"-")}…) — 링크를 확인하세요`:"";
+}
+const order=()=>{const a=[];for(const s in SERIES)SERIES[s].forEach((t,i)=>a.push({s:+s,e:i+1,t,k:s+"-"+(i+1)}));return a};
+const linked=()=>order().filter(x=>st.links[x.k]);
+const nextUp=()=>linked().find(x=>!st.watched[x.k]);
+
+function renderTabs(){
+  const has=s=>SERIES[s].some((t,i)=>st.links[s+"-"+(i+1)]);
+  const list=Object.keys(SERIES);
+  if(!SERIES[st.series])st.series=1;
+  $("tabs").innerHTML=list.map(s=>`<button data-s="${s}" class="${has(s)?"":"none"}" aria-pressed="${+s===+st.series}">시리즈 ${s}</button>`).join("");
+}
+function renderGrid(){
+  const s=st.series,nx=nextUp();
+  const eps=SERIES[s].map((t,i)=>({s,e:i+1,t,k:s+"-"+(i+1)})).filter(x=>st.links[x.k]);
+  if(!eps.length){
+    $("grid").innerHTML=`<div class="empty" style="grid-column:1/-1"><b>아직 볼 수 있는 영상이 없어요</b>곧 새 이야기가 올라올 거예요.</div>`;return;
+  }
+  $("grid").innerHTML=eps.map(x=>{
+    const id=st.links[x.k],done=st.watched[x.k],isN=nx&&nx.k===x.k;
+    return `<button class="ep${done?" done":""}${isN?" next":""}" data-k="${x.k}" style="--c:${COLORS[(x.e-1)%10]}">
+      <div class="th"><img alt="" loading="lazy" src="https://i.ytimg.com/vi/${esc(id)}/mqdefault.jpg" onerror="const p=this.parentNode;p.textContent='${x.e}'"></div>
+      ${done?'<span class="chk" aria-label="봤어요">✓</span>':""}
+      <div class="tx"><div class="no">${x.e}화</div><div class="nm">${esc(x.t)}</div></div></button>`;
+  }).join("");
+  if(nx&&nx.s===s){const el=document.querySelector(".ep.next");if(el)el.scrollIntoView({block:"nearest"})}
+}
+function render(){renderTabs();renderGrid()}
+
+/* 플레이어 */
+let yt=null,cur=null,apiReady=null;
+function loadApi(){
+  if(apiReady)return apiReady;
+  apiReady=new Promise(res=>{window.onYouTubeIframeAPIReady=res;const sc=document.createElement("script");sc.src="https://www.youtube.com/iframe_api";document.head.appendChild(sc)});
+  return apiReady;
+}
+async function play(k){
+  cur=order().find(x=>x.k===k);if(!cur)return;
+  $("pTitle").textContent=`시리즈 ${cur.s} · ${cur.e}화  ${cur.t}`;
+  $("pErr").style.display="none";$("player").classList.add("on");
+  const id=st.links[k];
+  if(window.NBApp&&NBApp.setPlayer){try{NBApp.setPlayer(true)}catch(e){}}
+  else try{const p=$("player");if(p.requestFullscreen&&!document.fullscreenElement)p.requestFullscreen().catch(()=>{})}catch(e){}
+  await loadApi();
+  if(yt){yt.loadVideoById(id);return}
+  yt=new YT.Player("yt",{videoId:id,playerVars:{autoplay:1,rel:0,playsinline:1,modestbranding:1,iv_load_policy:3},
+    events:{onReady:e=>e.target.playVideo(),onStateChange:onState,onError:onErr}});
+}
+function onState(e){
+  if(e.data!==0||!cur)return;
+  st.watched[cur.k]=Date.now();countOne();save();
+  const L=linked(),i=L.findIndex(x=>x.k===cur.k),n=L[i+1];
+  if(st.autoNext&&n&&!limitHit()){play(n.k)}else{closePlayer();gateCheck()}
+}
+function onErr(){
+  const id=st.links[cur.k];
+  $("pErr").innerHTML=`<div><p class="jua" style="font-size:24px">이 영상은 여기서 재생할 수 없어요</p><p>업로더가 외부 재생을 막았거나 링크가 잘못됐을 수 있어요.<br><a href="https://www.youtube.com/watch?v=${esc(id)}" target="_blank" rel="noopener">유튜브에서 열기</a></p></div>`;
+  $("pErr").style.display="grid";
+}
+function closePlayer(){
+  try{yt&&yt.stopVideo()}catch(e){}
+  $("player").classList.remove("on");
+  if(window.NBApp&&NBApp.setPlayer){try{NBApp.setPlayer(false)}catch(e){}}
+  try{if(document.fullscreenElement)document.exitFullscreen()}catch(e){}
+  const nx=nextUp();if(nx)st.series=nx.s;save();render();
+}
+$("pClose").onclick=closePlayer;
+$("grid").onclick=e=>{const b=e.target.closest(".ep");if(!b)return;if(limitHit()){gateCheck();return}if(st.mode==="embed")play(b.dataset.k);else openKids(b.dataset.k)};
+
+/* 볼 편수 제한: 한 번 정하면 3시간 동안 유지 */
+const SESS_MS=3*3600e3;
+const sessLive=()=>st.sess&&Date.now()-st.sess.start<SESS_MS;
+const limitHit=()=>st.limitOn&&sessLive()&&st.sess.total>0&&st.sess.used>=st.sess.total;
+function countOne(){if(sessLive())st.sess.used++}
+function badge(){
+  const b=$("leftBadge");
+  if(st.limitOn&&sessLive()&&st.sess.total>0){b.hidden=false;b.textContent=`남은 편수 ${Math.max(0,st.sess.total-st.sess.used)}`}else b.hidden=true;
+}
+function gateCheck(){
+  $("gate").classList.remove("on");$("done").classList.remove("on");
+  if(st.limitOn&&!sessLive())$("gate").classList.add("on");
+  else if(limitHit())$("done").classList.add("on");
+  badge();
+}
+function startSess(n){st.sess={total:n,used:0,start:Date.now()};save();gateCheck();render()}
+$("nums").onclick=e=>{const b=e.target.closest("button");if(!b)return;const n=+b.dataset.n;
+  if(st.limitLock)askParent(()=>startSess(n));else startSess(n)};
+$("doneParent").onclick=()=>askParent(()=>{st.sess=null;save();gateCheck()});
+
+/* 유튜브 키즈로 열기: 다녀오면(1분 이상) 본 것으로 표시 */
+function openKids(k){
+  const id=st.links[k];if(!id)return;
+  st.pending={k,t:Date.now()};save();
+  if(window.NBApp&&NBApp.openKids){
+    let ok=false;try{ok=NBApp.openKids(id)}catch(e){}
+    if(!ok){st.pending=null;save();play(k)}   /* 키즈 앱이 못 열면 앱 안에서 재생 */
+    return;
+  }
+  location.href="https://www.youtubekids.com/watch?v="+encodeURIComponent(id);
+}
+function checkReturn(){
+  if(document.visibilityState!=="visible"||!st.pending)return;
+  const p=st.pending;
+  if(Date.now()-p.t<1500)return;
+  st.pending=null;
+  if(Date.now()-p.t>=60000){st.watched[p.k]=Date.now();countOne()}
+  const nx=nextUp();if(nx)st.series=nx.s;
+  save();render();gateCheck();
+}
+document.addEventListener("visibilitychange",checkReturn);
+window.addEventListener("pageshow",checkReturn);
+window.addEventListener("focus",checkReturn);
+$("tabs").onclick=e=>{const b=e.target.closest("button");if(b){st.series=+b.dataset.s;save();render()}};
+
+/* 부모 잠금 */
+let ans=0;
+let after=null;
+function askParent(fn){after=fn;const a=6+Math.floor(Math.random()*4),b=6+Math.floor(Math.random()*4);ans=a*b;$("lockQ").textContent=`${a} × ${b} =`;$("lockA").value="";$("lockMsg").textContent="";$("lockDlg").classList.add("on");$("lockA").focus()}
+$("parentBtn").onclick=()=>askParent(openSet);
+const tryLock=()=>{if(+$("lockA").value===ans){$("lockDlg").classList.remove("on");const f=after;after=null;f&&f()}else $("lockMsg").textContent="다시 해보세요."};
+$("lockOk").onclick=tryLock;$("lockA").onkeydown=e=>{if(e.key==="Enter")tryLock()};
+$("lockNo").onclick=()=>$("lockDlg").classList.remove("on");
+
+/* 설정 */
+let setS=1;
+function openSet(){
+  setS=st.series;$("autoNext").checked=!!st.autoNext;
+  $(st.mode==="embed"?"mEmbed":"mKids").checked=true;$("limitOn").checked=!!st.limitOn;$("limitLock").checked=!!st.limitLock;$("autoWrap").style.opacity=st.mode==="embed"?1:.45;
+  $("setSeries").innerHTML=Object.keys(SERIES).map(s=>`<option value="${s}"${+s===setS?" selected":""}>시리즈 ${s} (${SERIES[s].length}화)</option>`).join("");
+  renderElist();$("setMsg").textContent="";$("setDlg").classList.add("on");
+}
+function renderElist(){
+  $("elist").innerHTML=SERIES[setS].map((t,i)=>{
+    const k=setS+"-"+(i+1),id=st.links[k]||"",q=encodeURIComponent(`Numberblocks Series ${setS} ${t}`);
+    return `<div class="erow"><span class="n">${i+1}</span><span>${esc(t)}</span>
+      <input data-k="${k}" class="${id?"ok":""}" value="${id?"https://youtu.be/"+esc(id):""}" placeholder="유튜브 링크 붙여넣기" aria-label="${i+1}화 링크">
+      <a href="https://www.youtube.com/results?search_query=${q}" target="_blank" rel="noopener">찾기 ↗</a>
+      <label class="wt"><input type="checkbox" data-w="${k}"${st.watched[k]?" checked":""}> 봤음</label></div>`;
+  }).join("");
+}
+$("setSeries").onchange=e=>{setS=+e.target.value;renderElist()};
+$("elist").addEventListener("change",e=>{
+  const i=e.target.closest("input");if(!i)return;
+  if(i.dataset.w){if(i.checked)st.watched[i.dataset.w]=Date.now();else delete st.watched[i.dataset.w];save();$("setMsg").textContent="저장됨";return}
+  const v=vid(i.value);
+  if(v===null){i.classList.remove("ok");$("setMsg").style.color="#d33";$("setMsg").textContent="유튜브 링크 형식이 아니에요.";return}
+  if(v)st.links[i.dataset.k]=v;else delete st.links[i.dataset.k];
+  i.classList.toggle("ok",!!v);save();const dm=dupMsg();$("setMsg").style.color=dm?"#d33":"";$("setMsg").textContent="저장됨"+dm;
+});
+$("autoNext").onchange=e=>{st.autoNext=e.target.checked;save()};
+document.querySelectorAll('input[name=mode]').forEach(r=>r.onchange=()=>{st.mode=r.value;save();$("autoWrap").style.opacity=st.mode==="embed"?1:.45});
+$("bulkGo").onclick=()=>{
+  const lines=$("bulk").value.split(/\n/).map(s=>s.trim()).filter((s,i,a)=>s||i<a.length-1);
+  let n=0,bad=0;
+  lines.forEach((l,i)=>{if(i>=SERIES[setS].length||l==="-"||!l)return;const v=vid(l);if(v){st.links[setS+"-"+(i+1)]=v;n++}else bad++});
+  save();renderElist();$("bulk").value="";
+  const dm=dupMsg();$("setMsg").style.color=dm||bad?"#d33":"";$("setMsg").textContent=`${n}개 넣었어요${bad?` · 인식 못한 줄 ${bad}개`:""}${dm}`;
+};
+$("resetSeries").onclick=()=>{for(const k in st.watched)if(k.startsWith(setS+"-"))delete st.watched[k];save();$("setMsg").textContent=`시리즈 ${setS} 기록을 지웠어요`};
+$("resetAll").onclick=()=>{st.watched={};save();$("setMsg").textContent="전체 기록을 지웠어요"};
+$("bkMake").onclick=()=>{$("backup").value=JSON.stringify({links:st.links,watched:st.watched,autoNext:st.autoNext})};
+$("bkCopy").onclick=async()=>{if(!$("backup").value)$("bkMake").onclick();try{await navigator.clipboard.writeText($("backup").value);$("setMsg").textContent="복사했어요"}catch(e){$("backup").select();$("setMsg").textContent="선택된 글자를 직접 복사하세요"}};
+$("bkLoad").onclick=()=>{try{const d=JSON.parse($("backup").value);if(!d||typeof d.links!=="object")throw 0;st.links=d.links;st.watched=d.watched||{};st.autoNext=!!d.autoNext;save();openSet();$("setMsg").textContent="불러왔어요"}catch(e){$("setMsg").style.color="#d33";$("setMsg").textContent="불러올 수 없는 내용이에요"}};
+$("limitOn").onchange=e=>{st.limitOn=e.target.checked;save()};
+$("limitLock").onchange=e=>{st.limitLock=e.target.checked;save()};
+$("limitReset").onclick=()=>{st.sess=null;save();$("setDlg").classList.remove("on");render();gateCheck()};
+$("setClose").onclick=()=>{$("setDlg").classList.remove("on");render();gateCheck()};
+
+window.nbCheckReturn=checkReturn;
+window.nbBack=()=>{if($("player").classList.contains("on")){closePlayer();return true}
+  for(const d of ["lockDlg","setDlg"])if($(d).classList.contains("on")){$(d).classList.remove("on");render();gateCheck();return true}
+  return false};
+render();checkReturn();gateCheck();
+}
+</script>
+</body>
+</html>
