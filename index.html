@@ -157,10 +157,7 @@ label.sw input{width:24px;height:24px}
     <div class="row" style="justify-content:space-between"><h2>부모 설정</h2><button class="pri" id="setClose">완료</button></div>
 
     <h3>재생 방식</h3>
-    <label class="sw"><input type="radio" name="mode" value="kids" id="mKids"> 유튜브 키즈 앱으로 열기 (다 보고 뒤로가기 → 목록)</label>
-    <p class="hint" style="margin-left:34px">키즈 앱 설정에서 자동재생을 꺼두세요. ‘승인된 콘텐츠만’ 모드라면 목록의 영상을 키즈 앱에서도 승인해야 재생됩니다.</p>
-    <label class="sw"><input type="radio" name="mode" value="embed" id="mEmbed"> 이 페이지 안에서 재생 (끝나면 자동으로 목록)</label>
-    <label class="sw" id="autoWrap" style="margin-left:34px"><input type="checkbox" id="autoNext"> 페이지 안 재생일 때 다음 화 이어서 재생</label>
+    <label class="sw" id="autoWrap"><input type="checkbox" id="autoNext"> 한 편이 끝나면 다음 화를 이어서 재생 (끄면 목록으로 돌아옴, 남은 편수 안에서만)</label>
 
     <h3>볼 편수 제한</h3>
     <label class="sw"><input type="checkbox" id="limitOn"> 앱을 켤 때 “몇 편 볼까요?” 묻기</label>
@@ -349,7 +346,7 @@ $("lockNo").onclick=()=>$("lockDlg").classList.remove("on");
 let setS=1;
 function openSet(){
   setS=st.series;$("autoNext").checked=!!st.autoNext;
-  $(st.mode==="embed"?"mEmbed":"mKids").checked=true;$("limitOn").checked=!!st.limitOn;$("limitLock").checked=!!st.limitLock;$("autoWrap").style.opacity=st.mode==="embed"?1:.45;
+$("limitOn").checked=!!st.limitOn;$("limitLock").checked=!!st.limitLock;
   $("setSeries").innerHTML=Object.keys(SERIES).map(s=>`<option value="${s}"${+s===setS?" selected":""}>시리즈 ${s} (${SERIES[s].length}화)</option>`).join("");
   renderElist();$("setMsg").textContent="";$("setDlg").classList.add("on");
 }
@@ -372,7 +369,7 @@ $("elist").addEventListener("change",e=>{
   i.classList.toggle("ok",!!v);save();const dm=dupMsg();$("setMsg").style.color=dm?"#d33":"";$("setMsg").textContent="저장됨"+dm;
 });
 $("autoNext").onchange=e=>{st.autoNext=e.target.checked;save()};
-document.querySelectorAll('input[name=mode]').forEach(r=>r.onchange=()=>{st.mode=r.value;save();$("autoWrap").style.opacity=st.mode==="embed"?1:.45});
+
 $("bulkGo").onclick=()=>{
   const lines=$("bulk").value.split(/\n/).map(s=>s.trim()).filter((s,i,a)=>s||i<a.length-1);
   let n=0,bad=0;
@@ -390,6 +387,7 @@ $("limitLock").onchange=e=>{st.limitLock=e.target.checked;save()};
 $("limitReset").onclick=()=>{st.sess=null;save();$("setDlg").classList.remove("on");render();gateCheck()};
 $("setClose").onclick=()=>{$("setDlg").classList.remove("on");render();gateCheck()};
 
+st.mode="embed";st.pending=null;   /* 앱 안에서 재생으로 고정 */
 window.nbCheckReturn=checkReturn;
 window.nbBack=()=>{if($("player").classList.contains("on")){closePlayer();return true}
   for(const d of ["lockDlg","setDlg"])if($(d).classList.contains("on")){$(d).classList.remove("on");render();gateCheck();return true}
