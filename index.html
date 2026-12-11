@@ -77,9 +77,17 @@ button:focus-visible,a:focus-visible,textarea:focus-visible,input:focus-visible{
 .pbar{display:flex;align-items:center;gap:8px;padding:3px 8px;background:#111;color:#fff}
 .pbar .t{flex:1;font-family:Jua,sans-serif;font-size:13px;opacity:.8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pbar button{background:#ff3b30;color:#fff;font-family:Jua,sans-serif;font-size:14px;min-height:30px;border-radius:9px;padding:0 12px}
-.pframe{flex:1;position:relative}
-.pframe>div,.pframe iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
-.perr{position:absolute;inset:0;display:none;place-items:center;color:#fff;text-align:center;padding:24px}
+.pframe{flex:1;position:relative;display:flex;align-items:center;justify-content:center;min-height:0}
+/* 영상 칸을 16:9로 맞춰 가운데 — 세로 화면에서도 가림막이 영상 위아래에 정확히 걸림 */
+.vbox{position:relative;width:min(100%,calc((100dvh - 40px)*16/9));aspect-ratio:16/9;max-height:100%}
+#yt,.vbox iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.perr{position:absolute;inset:0;z-index:3;display:none;place-items:center;color:#fff;text-align:center;padding:24px}
+/* 유튜브 제목·'동영상 더보기'·로고를 눌러 밖으로 나가지 않게 투명 가림막 (가운데 재생/일시정지는 그대로) */
+.shield{position:absolute;left:0;right:0;z-index:2;background:transparent}
+.shield.top{top:0;height:24%}
+.shield.bot{bottom:0;height:28%}
+.rot{position:absolute;bottom:14px;left:0;right:0;text-align:center;color:#fff;opacity:.75;font-size:15px;pointer-events:none}
+@media (orientation:landscape){.rot{display:none}}
 .perr a{color:#ffcc00}
 </style>
 <style>
@@ -113,7 +121,7 @@ button:focus-visible,a:focus-visible,textarea:focus-visible,input:focus-visible{
 
 <section class="player" id="player" aria-label="재생 화면">
   <div class="pbar"><span class="t" id="pTitle"></span><button id="pClose">목록으로</button></div>
-  <div class="pframe"><div id="yt"></div><div class="perr" id="pErr"></div></div>
+  <div class="pframe"><div class="vbox"><div id="yt"></div><div class="shield top"></div><div class="shield bot"></div></div><div class="perr" id="pErr"></div><div class="rot jua">📱↻ 폰을 옆으로 돌리면 크게 보여요</div></div>
 </section>
 
 <style>
